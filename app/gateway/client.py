@@ -1,52 +1,37 @@
 import logfire
 from portkey_ai import Portkey, createHeaders, PORTKEY_GATEWAY_URL
 from langchain_openai import ChatOpenAI
+from pydantic import SecretStr
 
 from app.config import settings
 
 
-# Production gateway config:
-#   - Fallback: primary @rag/llama-3.3-70b-versatile → @brag/openai/gpt-oss-20b on failure
-#   - Cache: semantic mode (requires Portkey Enterprise — silently falls back to simple on free/starter)
-#   - Retry: 2 attempts on rate limit / server error before triggering the fallback target
-GATEWAY_CONFIG = {
-    "strategy": {"mode": "fallback"},
-    "cache": {"mode": "simple"},
-    "retry": {
-        "attempts": 2,
-        "on_status_codes": [429, 503]
-    },
-    "targets": [
-        {"override_params": {"model": f"@{settings.GROQ_SLUG}/llama-3.3-70b-versatile"}},
-        {"override_params": {"model": f"@{settings.GROQ_SLUG_2}/openai/gpt-oss-20b"}},
-    ]
-}
-
+# Route directly through Portkey to Groq using a virtual key.
 portkey_client = Portkey(
     api_key=settings.PORTKEY_API_KEY,
-    config=GATEWAY_CONFIG
+    provider="groq",
+    virtual_key=settings.GROQ_SLUG
 )
 
 
 def get_langchain_llm(feature: str = "rag") -> ChatOpenAI:
-    """
-    Returns a Portkey-backed ChatOpenAI — a drop-in for ChatGroq in LangChain nodes.
+    """Return a ChatOpenAI client routed by Portkey directly to Groq."""
+    if not settings.PORTKEY_API_KEY:
+        raise RuntimeError("PORTKEY_API_KEY is not configured.")
+    if not settings.GROQ_SLUG:
+        raise RuntimeError("GROQ_SLUG is not configured.")
 
-    Why ChatOpenAI and not ChatGroq:
-      Portkey is a proxy. It exposes an OpenAI-compatible endpoint at PORTKEY_GATEWAY_URL.
-      ChatGroq is hardwired to Groq's API and does not support routing through a proxy.
-      ChatOpenAI supports base_url (points at Portkey) and default_headers (passes Portkey
-      auth + config). The @rag/model-name format is Portkey-specific — Groq's own client
-      does not understand it. You are still using Groq models; Portkey is just in the middle.
-    """
+    portkey_api_key = settings.PORTKEY_API_KEY
+
     return ChatOpenAI(
-        api_key=settings.PORTKEY_API_KEY,
+        api_key=SecretStr(portkey_api_key),
         base_url=PORTKEY_GATEWAY_URL,
-        model=f"@{settings.GROQ_SLUG}/llama-3.3-70b-versatile",
+        model=settings.GROQ_MODEL,
         temperature=0,
         default_headers=createHeaders(
             api_key=settings.PORTKEY_API_KEY,
-            config=GATEWAY_CONFIG,
+            provider="groq",
+            virtual_key=settings.GROQ_SLUG,
             metadata={
                 "feature": feature,
                 "_user": "rag-system",

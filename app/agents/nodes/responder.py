@@ -1,6 +1,7 @@
 import logfire
 from app.agents.state import AgentState
 from app.gateway import portkey_client, extract_cache_status
+from app.config import settings
 
 
 def generate_node(state: AgentState):
@@ -60,7 +61,8 @@ def generate_node(state: AgentState):
         try:
             response = portkey_client.chat.completions.create(
                 messages=[{"role": "user", "content": prompt}],
-                temperature=0.1
+                temperature=0.1,
+                model=settings.GROQ_MODEL
             )
             content = response.choices[0].message.content
             cache_status = extract_cache_status(response)

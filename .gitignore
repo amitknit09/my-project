@@ -2,3 +2,4 @@
 /.venv
 /processed_data
 /**/*.pyc
+/*.egg-info

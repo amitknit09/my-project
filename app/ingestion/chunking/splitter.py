@@ -1,6 +1,7 @@
 from typing import List
 import logfire
 
+##to do: check for diffrent chuncking stratgy and packages
 def chunk_text(text: str, chunk_size: int = 1500) -> List[str]:
     """
     Simple semantic-ish chunker that splits by paragraphs.

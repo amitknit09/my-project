@@ -12,26 +12,25 @@ _rails: LLMRails | None = None
 def initialize_rails() -> None:
     """
     Build the NeMo LLMRails singleton at app startup.
-    Uses llama-3.1-8b-instant for fast intent classification at the gate —
-    the heavier llama-3.3-70b-versatile is reserved for the RAG pipeline.
+    Uses a model that is reliable for NeMo's constrained intent and Colang
+    generation flow.
     """
     global _rails
 
     guard_llm = ChatGroq(
         api_key=settings.GROQ_API_KEY,
-        model="openai/gpt-oss-120b",
-        temperature=0
+        model="llama-3.3-70b-versatile",
+        temperature=0,
+        max_retries=2,
     )
 
     config = RailsConfig.from_content(
         colang_content=COLANG_CONTENT,
-        yaml_content=YAML_CONTENT
+        yaml_content=YAML_CONTENT,
     )
 
     _rails = LLMRails(config, llm=guard_llm)
-    logfire.info("🛡️ NeMo Guardrails initialised (openai/gpt-oss-120b).")
-    
-    
+    logfire.info("🛡️ NeMo Guardrails initialised (llama-3.3-70b-versatile).")
 
 
 def guard(message: str) -> tuple[bool, str | None]:
@@ -40,15 +39,20 @@ def guard(message: str) -> tuple[bool, str | None]:
 
     Returns:
         (True,  rail_response) — a rail fired; return this response immediately,
-                                skip the RAG pipeline entirely.
-        (False, None)          — message is clean; proceed to LangGraph.
+                                 skip the RAG pipeline entirely.
+        (False, None)          — message is clean or guardrails unavailable;
+                                 proceed to LangGraph.
     """
     if _rails is None:
         logfire.warning("⚠️ Guardrails not initialised — skipping gate.")
         return False, None
 
     with logfire.span("🛡️ Guardrails Check"):
-        result = _rails.generate(messages=[{"role": "user", "content": message}])
+        try:
+            result = _rails.generate(messages=[{"role": "user", "content": message}])
+        except Exception as exc:
+            logfire.error(f"🛡️ Guardrails provider failed — failing open: {exc}")
+            return False, None
 
         # NeMo returns {'role': 'assistant', 'content': '...'} — extract text
         content = result.get("content", "") if isinstance(result, dict) else str(result)

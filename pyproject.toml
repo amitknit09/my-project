@@ -7,7 +7,7 @@ name = "enterprise-agentic-rag"
 version = "0.1.0"
 description = "Enterprise Agentic RAG API and Streamlit interface"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4",
     "deepeval",
@@ -15,7 +15,6 @@ dependencies = [
     "flashrank",
     "google-generativeai",
     "langchain",
-    "langchain-community",
     "langchain-google-genai",
     "langchain-google-vertexai",
     "langchain-groq",
